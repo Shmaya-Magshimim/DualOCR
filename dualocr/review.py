@@ -9,24 +9,24 @@ from typing import List
 
 from PIL import Image
 
-from .align import Slot
 from .structure import PageLayout, Para
+from .words import Slot
 
-KEEP_READINGS = ("surya_split", "tess_split", "_cands", "rescan", "llm")
+KEEP_READINGS = ("_cands", "llm")
 
 
 def _slot_to_dict(sl: Slot) -> dict:
     return {"text": sl.text, "status": sl.status, "conf": round(float(sl.conf or 0), 4),
             "bbox": [round(v, 1) for v in sl.bbox] if sl.bbox else None,
-            "surya": sl.surya, "tess": sl.tess, "kinds": sl.kinds, "reason": sl.reason,
-            "bold": getattr(sl, "bold", False), "underline": getattr(sl, "underline", False),
+            "surya": sl.surya, "reason": sl.reason,
+            "bold": sl.bold, "underline": sl.underline,
             "readings": {k: sl.readings[k] for k in KEEP_READINGS if k in sl.readings}}
 
 
 def _slot_from_dict(d: dict) -> Slot:
-    sl = Slot(surya=d.get("surya"), tess=d.get("tess"), bbox=tuple(d["bbox"]) if d.get("bbox") else None)
+    sl = Slot(surya=d.get("surya"), bbox=tuple(d["bbox"]) if d.get("bbox") else None)
     sl.text, sl.status, sl.conf = d.get("text", ""), d.get("status", ""), d.get("conf", 0.0)
-    sl.kinds, sl.reason = d.get("kinds") or {}, d.get("reason", "")
+    sl.reason = d.get("reason", "")
     sl.readings = dict(d.get("readings") or {})
     sl.reviewed = d.get("reviewed", False)
     sl.bold, sl.underline = d.get("bold", False), d.get("underline", False)

@@ -1,6 +1,6 @@
 """Score systems against the answer keys.
 
-usage: python eval/run_eval.py [system ...]      systems: tess4 tess3 surya combined
+usage: python eval/run_eval.py [system ...]      systems: tess4 tess3 surya dualocr
 Tuning split for heb23: pages 1-10 = train, 11-20 = test (held out).
 """
 import re
@@ -43,10 +43,11 @@ def system_text(system, doc, n):
         return tess_text(doc, n, 3)
     if system == "surya":
         return surya_text(doc, n)
-    if system in ("combined", "fast", "balanced", "max"):
-        from dualocr.pipeline import page_text_from_cache
-        q = "fast" if system == "combined" else system
-        return page_text_from_cache(CACHE / doc, n, quality=q)
+    if system == "dualocr":
+        from PIL import Image
+        from dualocr.pipeline import text_from_blocks
+        d = CACHE / doc
+        return text_from_blocks(pagecache.load_blocks(d / f"p{n:02d}_surya.json"), Image.open(d / f"p{n:02d}.png"))
     raise ValueError(system)
 
 

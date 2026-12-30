@@ -136,6 +136,12 @@ def deskew(img: Image.Image, angle: float) -> Image.Image:
 
 def prepare(img: Image.Image, langs: str = "heb+eng") -> tuple:
     """Return (upright image, notes list, rotation applied)."""
+    up, notes, rotate, _skew = prepare_measured(img, langs)
+    return up, notes, rotate
+
+
+def prepare_measured(img: Image.Image, langs: str = "heb+eng") -> tuple:
+    """prepare(), plus the small angle the page was straightened by."""
     notes = []
     o = detect_orientation(img, langs)
     up = rotate_cw(img, o.rotate)
@@ -144,10 +150,21 @@ def prepare(img: Image.Image, langs: str = "heb+eng") -> tuple:
     if o.rotate:
         notes.append(f"rotated {o.rotate}° ({o.method}, confidence {o.confidence:.1f})")
     ang = estimate_skew(up)
-    if abs(ang) >= 0.2:
+    if abs(ang) < 0.2:
+        ang = 0.0
+    else:
         up = deskew(up, ang)
         notes.append(f"deskewed {ang:+.2f}°")
-    return up, notes, o.rotate
+    return up, notes, o.rotate, ang
+
+
+def box_before_prep(box: tuple, up_size: tuple, size: tuple, rotate: int, skew: float) -> tuple:
+    """Where a box on the prepared page sits on the image it was made from."""
+    a = np.radians(rotate - skew)
+    xs, ys = np.array(box)[[0, 2, 2, 0]] - up_size[0] / 2, np.array(box)[[1, 1, 3, 3]] - up_size[1] / 2
+    x = np.clip(np.cos(a) * xs + np.sin(a) * ys + size[0] / 2, 0, size[0])
+    y = np.clip(-np.sin(a) * xs + np.cos(a) * ys + size[1] / 2, 0, size[1])
+    return float(x.min()), float(y.min()), float(x.max()), float(y.max())
 
 
 def ocr_gray(img: Image.Image) -> Image.Image:

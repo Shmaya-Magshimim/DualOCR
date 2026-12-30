@@ -5,9 +5,7 @@
   not, so mixed lines display in the right order.
 - Headings, list items, captions; pictures (maps, diagrams, photos) are cut
   from the page and placed where they appear.
-- Review mode: uncertain words are highlighted yellow with a Word comment
-  listing what each engine read; probable typos in the original are
-  highlighted light blue ("kept as printed").
+- Review mode: words Surya was unsure of are highlighted yellow.
 """
 from __future__ import annotations
 
@@ -21,8 +19,6 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK, WD_COLOR_INDEX
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
-
-from . import lexicon as L
 
 FONT = "Arial"
 
@@ -137,29 +133,6 @@ def _add_text_runs(p, text: str, size: float, bold: bool, underline: bool, highl
             r.font.highlight_color = highlight
         out.append(r)
     return out
-
-
-def _comment_text(sl) -> str:
-    bits = []
-    s = sl.readings.get("surya_split") or sl.surya
-    t = sl.readings.get("tess_split") or sl.tess
-    if s is not None:
-        bits.append(f"Surya read: {s}")
-    if t is not None:
-        bits.append(f"Tesseract read: {t}")
-    resc = sl.readings.get("rescan") or []
-    if resc:
-        from collections import Counter
-        c = Counter(r for _, r in resc)
-        bits.append("Zoomed-in re-reads: " + ", ".join(f"{k or '(nothing)'} ×{v}" for k, v in c.most_common(3)))
-    cands = sl.readings.get("_cands") or {}
-    if len(cands) > 1:
-        bits.append("Candidates: " + ", ".join(f"{k or '(drop)'} {v:.0%}" for k, v in cands.items()))
-    if sl.kinds:
-        bits.append("Errors: " + "; ".join(f"{k}: {v}" for k, v in sl.kinds.items()))
-    if sl.readings.get("llm"):
-        bits.append(f"AI tie-breaker read: {sl.readings['llm']}")
-    return "\n".join(bits) or "Low confidence"
 
 
 def _add_para_words(doc, p, words, size, bold, underline, review: bool, comments: list, force_bold=False):

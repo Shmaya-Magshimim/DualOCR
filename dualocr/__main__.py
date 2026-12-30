@@ -1,4 +1,4 @@
-"""Command line:  python -m dualocr FILE [FILE ...] [-o OUTDIR] [--quality fast|balanced|max]"""
+"""Command line:  python -m dualocr FILE [FILE ...] [-o OUTDIR]"""
 from __future__ import annotations
 
 import argparse
@@ -34,9 +34,6 @@ def check() -> int:
     for name in ("heb", "eng", "osd"):
         f = config.TESSDATA / f"{name}.traineddata"
         line(f.exists(), f"Tesseract model {name}", f)
-    for name in ("he_IL.dic", "en_US.dic", "he_full.txt", "en_50k.txt"):
-        f = config.LEXICONS / name
-        line(f.exists(), f"dictionary {name}", f)
     llama = os.environ.get("LLAMA_CPP_BINARY", "")
     line(bool(llama) and Path(llama).exists(), "llama.cpp server", llama or config.install_hint())
     try:
@@ -51,16 +48,38 @@ def check() -> int:
     return 0 if ok else 1
 
 
+def print_words(path: str) -> int:
+    import contextlib
+    import json
+
+    from .engines import surya
+    from .words_json import read_words
+    try:
+        with contextlib.redirect_stdout(sys.stderr):     # only the JSON goes to stdout
+            try:
+                res = read_words(path)
+            finally:
+                surya.shutdown()
+    except Exception as e:
+        print(f"Couldn't read {path}: {e}", file=sys.stderr)
+        return 1
+    print(json.dumps(res, ensure_ascii=False))
+    return 0
+
+
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="dualocr", description="Hebrew + English OCR to DOCX (Tesseract + Surya).")
+    ap = argparse.ArgumentParser(prog="dualocr", description="Hebrew + English OCR to DOCX (Surya).")
     ap.add_argument("files", nargs="*", help="PDF or image files (combined into one document, in order)")
     ap.add_argument("-o", "--out", default="", help="output folder (default: next to the first file)")
     ap.add_argument("-n", "--name", default="", help="name (or full path) of the Word file to write")
-    ap.add_argument("-q", "--quality", choices=["fast", "balanced", "max"], default=None)
+    ap.add_argument("-q", "--quality", choices=["fast", "balanced", "max"], default=None,
+                    help=argparse.SUPPRESS)     # no effect; accepted so older commands still run
     ap.add_argument("--no-review", action="store_true", help="don't highlight uncertain words")
     ap.add_argument("--no-pictures", action="store_true", help="don't copy pictures into the DOCX")
     ap.add_argument("--ai", choices=["claude", "gemini"], help="use the AI tie-breaker (key from Settings/Keychain)")
     ap.add_argument("--background", action="store_true", help="queue the job for the background worker and exit")
+    ap.add_argument("--json", action="store_true",
+                    help="print the words of one image with their positions as JSON (always local, writes no files)")
     ap.add_argument("--check", action="store_true", help="check that Tesseract, llama.cpp and the models are installed")
     ap.add_argument("--version", action="version", version=f"DualOCR {__version__}")
     a = ap.parse_args(argv)
@@ -74,10 +93,13 @@ def main(argv=None) -> int:
     if not a.files:
         ap.error("give at least one PDF or image file")
 
+    if a.json:
+        if a.ai or a.background or len(a.files) != 1:
+            ap.error("--json takes one image, and can't be used with --ai or --background")
+        return print_words(a.files[0])
+
     from .config import Settings
     s = Settings.load()
-    if a.quality:
-        s.quality = a.quality
     if a.no_review:
         s.review_highlights = False
     if a.no_pictures:
@@ -113,7 +135,7 @@ def main(argv=None) -> int:
     st = res["stats"]
     if st:
         print(f"{res['pages']} pages, {st.get('words', 0)} words: {st.get('uncertain', 0)} flagged for review, "
-              f"{st.get('source_typo', 0)} possible typos in the original, {res['seconds']:.0f}s")
+              f"{res['seconds']:.0f}s")
     for line in res["numbering"]:
         print("numbering:", line)
     return 0

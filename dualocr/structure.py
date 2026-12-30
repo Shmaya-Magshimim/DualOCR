@@ -1,4 +1,4 @@
-"""Turn decided blocks into document structure (paragraphs, headings, lists,
+"""Turn Surya's blocks into document structure (paragraphs, headings, lists,
 pictures) and check numbering."""
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass, field
 from typing import List, Optional
 
-from .align import AlignedBlock
+from .words import PageBlock, Slot
 
 PICTURE_LABELS = {"Picture", "Figure", "Image", "Diagram", "Chart", "ChemicalBlock", "Handwriting"}
 HEADER_LABELS = {"PageHeader"}
@@ -21,7 +21,7 @@ PAGENUM = re.compile(r"^\s*[-–(]?\s*(\d{1,4})\s*[-–)]?\s*$")
 @dataclass
 class Para:
     kind: str                     # heading | text | list_item | header | footer | caption | picture
-    words: list                   # list of Slot (decided)
+    words: list                   # list of Slot
     bbox: Optional[tuple] = None
     bold: bool = False
     underline: bool = False
@@ -46,10 +46,10 @@ def _style(html: str):
     return ("<b>" in h or "<strong>" in h), ("<u>" in h)
 
 
-def layout_page(index: int, ablocks: List[AlignedBlock], orphan_paras: List[Para] = ()) -> PageLayout:
+def layout_page(index: int, blocks: List[PageBlock]) -> PageLayout:
     pl = PageLayout(index)
     items = []
-    for ab in sorted(ablocks, key=lambda a: a.block.order):
+    for ab in sorted(blocks, key=lambda a: a.block.order):
         b = ab.block
         bold, und = _style(b.html)
         if b.label in PICTURE_LABELS:
@@ -77,10 +77,7 @@ def layout_page(index: int, ablocks: List[AlignedBlock], orphan_paras: List[Para
                 src = src_lines[li].strip() if li < len(src_lines) else ""
                 first = next((w for w in ws if w.text), None)
                 if src[:1] in BULLETS and first is not None and first.text[:1] not in BULLETS:
-                    from .align import Slot
-                    bullet = Slot(surya=src[:1])
-                    bullet.text, bullet.status, bullet.conf = src[:1], "agree", 1.0
-                    ws = [bullet] + ws
+                    ws = [Slot(surya=src[:1], text=src[:1], status="ok")] + ws
                 items.append(Para("list_item", ws, b.bbox, bold, und))
             continue
         kind = ("heading" if b.label in HEADING_LABELS else "header" if b.label in HEADER_LABELS
@@ -95,24 +92,8 @@ def layout_page(index: int, ablocks: List[AlignedBlock], orphan_paras: List[Para
                 items.append(Para(kind, lines[li], b.bbox, bold, und))
         else:
             items.append(Para(kind, list(ab.slots), b.bbox, bold, und))
-    items.extend(orphan_paras)
-    # keep reading order; orphan paragraphs are placed by their vertical position
-    pl.paras = _merge_by_position(items)
+    pl.paras = items
     return pl
-
-
-def _merge_by_position(items: List[Para]) -> List[Para]:
-    main = [p for p in items if getattr(p, "_orphan", False) is False]
-    orph = [p for p in items if getattr(p, "_orphan", False)]
-    for o in orph:
-        oy = o.bbox[1] if o.bbox else 0
-        pos = len(main)
-        for k, p in enumerate(main):
-            if p.bbox and p.bbox[1] > oy:
-                pos = k
-                break
-        main.insert(pos, o)
-    return main
 
 
 _NUM = re.compile(r"^\(?(\d{1,3})[.)]")

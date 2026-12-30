@@ -27,7 +27,7 @@ def result(tmp_path_factory):
     files = sorted(SYNTH.glob("s*.jpg"))
     progress = []
     try:
-        res = pipeline.process(files, Settings(quality="balanced"), out_dir=out, report=progress.append)
+        res = pipeline.process(files, Settings(), out_dir=out, report=progress.append)
     finally:
         surya.shutdown()
     return res, files, progress

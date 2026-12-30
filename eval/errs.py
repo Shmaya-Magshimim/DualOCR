@@ -6,7 +6,7 @@ pages = range(int(sys.argv[1]), int(sys.argv[2]) + 1)
 errs = []
 for n in pages:
     g = (R.GOLD/'heb23'/f'page_{n:02d}.txt').read_text()
-    s = E.score(g, R.system_text(sys.argv[4] if len(sys.argv) > 4 else 'combined','heb23',n))
+    s = E.score(g, R.system_text(sys.argv[4] if len(sys.argv) > 4 else 'dualocr','heb23',n))
     errs += [(n,)+e for e in s.errors]
 kinds = Counter()
 for n, op, g, p in errs:

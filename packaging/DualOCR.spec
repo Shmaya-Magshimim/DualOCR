@@ -13,17 +13,17 @@ MAC = sys.platform == "darwin"
 WIN = sys.platform == "win32"
 VERSION = "0.1.0"
 
+# the two-engine code, no longer used by the app
+OLD = {f"dualocr.{m}" for m in ("align", "consensus", "lexicon", "rescan", "engines.tesseract")}
 datas = [
     (str(ROOT / "models" / "tessdata"), "models/tessdata"),
-    (str(ROOT / "models" / "lexicons"), "models/lexicons"),
 ]
-datas += [(str(p), "models") for p in (ROOT / "models").glob("consensus_weights*.json")]
 datas += [(str(p), "dualocr/ui") for p in (ROOT / "dualocr" / "ui").glob("*.png")]
 llama = ROOT / "vendor" / "llama.cpp"
 if llama.is_dir():
     datas.append((str(llama), "vendor/llama.cpp"))
 datas += collect_data_files("surya")
-hidden = (collect_submodules("surya") + collect_submodules("dualocr") + collect_submodules("spylls")
+hidden = (collect_submodules("surya") + collect_submodules("dualocr", filter=lambda m: m not in OLD)
           + collect_submodules("keyring.backends") + ["pillow_heif", "bidi.algorithm"])
 
 a = Analysis([str(ROOT / "dualocr" / "app_main.py")], pathex=[str(ROOT)], datas=datas, hiddenimports=hidden,

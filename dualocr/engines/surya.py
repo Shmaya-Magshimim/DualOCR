@@ -6,6 +6,7 @@ from __future__ import annotations
 import html as htmlmod
 import logging
 import math
+import os
 import re
 import threading
 from typing import List, Optional
@@ -45,6 +46,29 @@ def _windows_fixes():
     spawn._dualocr_patched = True
 
 
+def _own_server():
+    """Surya shares one server between all programs, and the one that started
+    it stops it on exit, even while another is still reading. Keep the server
+    of this process to itself."""
+    from surya.inference.backends import spawn
+
+    if getattr(spawn, "_dualocr_own_server", False):
+        return
+    pid = os.getpid()
+    spawn._sentinel_path = lambda backend: spawn._cache_dir() / f"{backend}_server.dualocr-{pid}.json"
+    spawn._lock_path = lambda backend: spawn._cache_dir() / f"{backend}_server.dualocr-{pid}.lock"
+    spawn._dualocr_own_server = True
+
+
+def _check_server(mgr) -> None:
+    """Fail instead of returning empty pages when the server is gone."""
+    from surya.inference.backends.spawn import probe_health
+
+    url = getattr(getattr(mgr.backend, "handle", None), "base_url", "")
+    if url.startswith("http") and not probe_health(url.removesuffix("/v1"), timeout=10):
+        raise RuntimeError("Surya's server stopped while reading. Please try again.")
+
+
 def manager():
     """One Surya inference server per process, started lazily."""
     global _manager
@@ -53,6 +77,7 @@ def manager():
             from surya.inference import SuryaInferenceManager
 
             _windows_fixes()
+            _own_server()
             _manager = SuryaInferenceManager(method="llamacpp", lazy=True)
         return _manager
 
@@ -66,6 +91,8 @@ def shutdown():
             except Exception:
                 pass
             _manager = None
+            from surya.inference.backends import spawn
+            spawn._lock_path("llamacpp").unlink(missing_ok=True)
 
 
 _TAG = re.compile(r"<[^>]+>")
@@ -85,6 +112,7 @@ _MARKER = re.compile(r"<\|[^|<>]{0,40}\|>")
 def html_to_text(h: str) -> str:
     h = re.sub(r"<br\s*/?>", "\n", h, flags=re.I)
     h = re.sub(r"</(p|li|h\d|div|tr|ul|ol)>", "\n", h, flags=re.I)
+    h = re.sub(r"</t[dh]>", " ", h, flags=re.I)
     t = htmlmod.unescape(_TAG.sub("", h))
     t = _MARKER.sub("", t)          # model control markers (sometimes arrive escaped)
     t = "\n".join(re.sub(r"[ \t]+", " ", ln).strip() for ln in t.split("\n"))
@@ -110,6 +138,8 @@ def html_token_styles(h: str):
                 und += -1 if closing else 1
             elif name in ("br", "p", "li", "div", "tr", "ul", "ol") and (closing or name == "br"):
                 out_chars.append(("\n", 0, 0))
+            elif name in ("td", "th") and closing:
+                out_chars.append((" ", 0, 0))
             i = j + 1
             continue
         if h[i] == "&":
@@ -236,6 +266,8 @@ def ocr_pages(images: List[Image.Image], on_page=None, parallel: int = 4, caps=N
                 for o in f.result():
                     outs[o.metadata["i"]] = o
                 on_page(k + 1)
+    if any(outs.get(i) is None or outs[i].error for i in range(len(images))):
+        _check_server(mgr)
     results: List[Optional[List[Block]]] = [None] * len(images)
     fallback = []
     for i, im in enumerate(images):
@@ -256,14 +288,14 @@ def ocr_pages(images: List[Image.Image], on_page=None, parallel: int = 4, caps=N
                 parsed = parsed[:-1]
             if notes is not None:
                 notes[i].append("Surya stopped early on this page (very dense or handwritten); "
-                                "text from Tesseract fills the rest")
+                                "some of its text may be missing")
         elif not parsed or (parsed and parsed[-1].truncated):
             low_text = caps is not None and caps[i] <= MAX_TOKENS_LOW_TEXT
             if low_text:
                 # handwriting/photos: the slow block-by-block retry rarely helps
                 parsed = [b for b in parsed if not b.truncated]
                 if notes is not None:
-                    notes[i].append("Surya could not lay out this page cleanly; text from Tesseract fills in")
+                    notes[i].append("Surya could not lay out this page cleanly; some of its text may be missing")
             else:
                 if notes is not None:
                     notes[i].append("Surya re-read this page block by block")
@@ -298,6 +330,8 @@ def ocr_pages(images: List[Image.Image], on_page=None, parallel: int = 4, caps=N
                 blocks.append(Block(label=_canon(b.label), bbox=tuple(b.bbox), html=b.html or "", text=text,
                                     order=b.reading_order, conf=b.confidence or 1.0))
             results[i] = blocks
+        if any(not results[i] for i in fallback):
+            _check_server(mgr)
     return [r or [] for r in results]
 
 

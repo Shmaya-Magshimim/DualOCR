@@ -1,7 +1,7 @@
 [project]
 name = "dualocr"
 version = "0.1.0"
-description = "Hebrew + English OCR to Word (DOCX) that combines Tesseract and Surya"
+description = "Hebrew + English OCR to Word (DOCX) built on Surya"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
@@ -16,7 +16,6 @@ dependencies = [
     "PySide6-Essentials>=6.7",   # QtCore, QtGui, QtWidgets only
     "keyring",
     "rapidfuzz",
-    "spylls",
     "httpx",
     "python-bidi",
 ]

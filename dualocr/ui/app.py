@@ -331,13 +331,6 @@ class SettingsDialog(QDialog):
     def _general(self):
         w = QWidget()
         form = self._form(w)
-        self.quality = QComboBox()
-        self.quality.addItems(["Fast", "Balanced (recommended)", "Max"])
-        self.quality.setCurrentIndex({"fast": 0, "balanced": 1, "max": 2}.get(self.s.quality, 1))
-        qhint = label("Balanced takes a second look at doubtful words, which helps on blurry scans.",
-                      SUBHEADLINE, dim=True, wrap=True)
-        qbox = QVBoxLayout(); qbox.setSpacing(4); qbox.addWidget(self.quality); qbox.addWidget(qhint)
-        form.addRow("Quality:", qbox)
         self.hl = QCheckBox("Highlight words to check")
         self.hl.setChecked(self.s.review_highlights)
         self.level = QComboBox()
@@ -370,7 +363,7 @@ class SettingsDialog(QDialog):
         w = QWidget()
         form = self._form(w)
         form.addRow(label("Off by default, so everything stays on this computer. When on, only small images of "
-                          "the few words the engines still disagree on are sent to the service you choose. "
+                          "the few words Surya is unsure of are sent to the service you choose. "
                           f"Your key is kept in {KEY_STORE}.", SUBHEADLINE, dim=True, wrap=True))
         self.enabled = QCheckBox("Ask an AI model about the hardest words")
         self.enabled.setChecked(self.s.llm_enabled)
@@ -419,7 +412,6 @@ class SettingsDialog(QDialog):
         except Exception as e:
             QMessageBox.warning(self, "API Key", f"Couldn't save the key in {KEY_STORE}.\n\n{e}")
         s = self.s
-        s.quality = ["fast", "balanced", "max"][self.quality.currentIndex()]
         s.review_highlights = self.hl.isChecked()
         s.highlight_level = self.levels[self.level.currentIndex()]
         s.include_pictures, s.write_txt, s.write_report = (self.pics.isChecked(), self.txt.isChecked(),

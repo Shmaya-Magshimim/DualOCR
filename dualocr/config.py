@@ -1,6 +1,6 @@
 """Paths and user settings for DualOCR.
 
-Read-only resources (Tesseract models, dictionaries, the llama.cpp server)
+Read-only resources (Tesseract's page-orientation models, the llama.cpp server)
 live in the project folder, or inside the built app. Jobs, settings and review
 data go to the usual per-user folder of each system (see osutil.user_data_dir),
 or to $DUALOCR_DATA if that is set. The optional API key goes to the system's
@@ -28,7 +28,6 @@ else:
     ROOT = Path(__file__).resolve().parent.parent
 MODELS = ROOT / "models"
 TESSDATA = MODELS / "tessdata"
-LEXICONS = MODELS / "lexicons"
 LLAMA_DIR = ROOT / "vendor" / "llama.cpp"       # downloaded by scripts/setup.py
 DATA = Path(os.environ.get("DUALOCR_DATA") or osutil.user_data_dir(APP_NAME))
 JOBS = DATA / "jobs"
@@ -73,31 +72,19 @@ def install_hint() -> str:
     return "Run ./setup.sh in the DualOCR folder again (or install the 'tesseract-ocr' package)."
 
 
-# Tesseract must use our "best" models (a system-wide TESSDATA_PREFIX may point
-# at a folder without Hebrew), and must not spawn its own thread pool per
-# process (we run many processes in parallel).
+# Tesseract (used only to turn pages upright) must use our models: a
+# system-wide TESSDATA_PREFIX may point at a folder without them.
 if (TESSDATA / "heb.traineddata").exists():
     os.environ["TESSDATA_PREFIX"] = str(TESSDATA)
 else:
     os.environ.setdefault("TESSDATA_PREFIX", str(TESSDATA))
-os.environ.setdefault("OMP_THREAD_LIMIT", "1")
 # Surya: never wait forever on one page (handwriting can make the model loop)
 os.environ.setdefault("SURYA_INFERENCE_TIMEOUT_SECONDS", "300")
-
-QUALITY_PRESETS = {
-    # rescan_rounds: how many zoom-in rounds for doubtful words
-    "fast": {"rescan_rounds": 0, "variants": 0, "surya_variants": 0},
-    # Surya's zoomed re-reads cost ~1 s per word and measured ~0.0-0.2% on the
-    # held-out pages, so only "max" uses them.
-    "balanced": {"rescan_rounds": 1, "variants": 4, "surya_variants": 0},
-    "max": {"rescan_rounds": 2, "variants": 7, "surya_variants": 1},
-}
 
 
 @dataclass
 class Settings:
-    quality: str = "balanced"          # fast | balanced | max
-    languages: str = "heb+eng"         # tesseract language string
+    languages: str = "heb+eng"         # Tesseract languages for the orientation check
     include_pictures: bool = True
     review_highlights: bool = True     # highlight uncertain words in the DOCX
     highlight_level: str = "rare"      # rare (~0.5% of words) | some (~4%) | many (~9%)
@@ -129,9 +116,6 @@ class Settings:
     def save(self) -> None:
         SETTINGS_FILE.write_text(json.dumps(asdict(self), indent=2, ensure_ascii=False), encoding="utf-8")
 
-    def preset(self) -> dict:
-        return QUALITY_PRESETS.get(self.quality, QUALITY_PRESETS["balanced"])
 
-
-# confidence below which a word is highlighted (measured on the held-out answer-key pages)
+# Surya's confidence below which a word is highlighted
 HIGHLIGHT_THRESHOLDS = {"rare": 0.50, "some": 0.70, "many": 0.90}

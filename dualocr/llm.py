@@ -24,7 +24,7 @@ PROMPT = (
     "One word is marked with a red box. Transcribe ONLY the text inside the red box exactly as printed, "
     "character for character, including any punctuation attached to it (quotes, gershayim, periods, "
     "commas, parentheses, hyphens). Do NOT correct spelling or grammar - if the print has a typo, keep it. "
-    "Possible readings from OCR engines: {cands}. They may all be wrong. "
+    "Possible readings from OCR: {cands}. They may all be wrong. "
     'Reply with JSON only: {{"text": "<exact text>"}}'
 )
 

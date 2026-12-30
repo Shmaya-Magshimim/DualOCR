@@ -1,10 +1,10 @@
 # DualOCR
 
 Turns scanned PDFs and photos (Hebrew, English, or both mixed) into Word
-documents, word for word. It reads every page with two OCR engines,
-[Tesseract](https://github.com/tesseract-ocr/tesseract) and
-[Surya](https://github.com/datalab-to/surya), lines their readings up word by
-word, and votes on each word. Everything runs on your own computer.
+documents, word for word. It reads every page with
+[Surya](https://github.com/datalab-to/surya), a vision model, and applies a few
+fixes for Hebrew. [Tesseract](https://github.com/tesseract-ocr/tesseract) is
+used only to turn pages upright. Everything runs on your own computer.
 
 Works on **macOS, Windows and Linux**. There's a desktop app (drop files on the
 window) and a command line.
@@ -37,7 +37,7 @@ applications menu (Linux):
 |---|---|---|
 | 1 | [uv](https://docs.astral.sh/uv/), which installs Python 3.12 and the Python packages | astral.sh, PyPI |
 | 2 | Tesseract | Homebrew (macOS), winget (Windows), apt / dnf / pacman / zypper (Linux) |
-| 3 | Tesseract's best Hebrew and English models, Hebrew and English spelling dictionaries | GitHub, checked against fixed SHA-256 hashes |
+| 3 | Tesseract's best Hebrew and English models | GitHub, checked against fixed SHA-256 hashes |
 | 4 | llama.cpp's server, which runs Surya's model (Metal on Macs, Vulkan on Windows/Linux graphics cards, else CPU) | llama.cpp release `b12359`, checked against its SHA-256 |
 | 5 | Surya's model (about 1.4 GB) | Hugging Face, into `~/.cache/huggingface` |
 | 6 | Builds the app with PyInstaller and installs it | |
@@ -71,9 +71,21 @@ window, and you get a notification when each is done.
 **Command line** (from the DualOCR folder):
 
 ```sh
-uv run dualocr scan.pdf [more files] [-o OUTDIR] [-q fast|balanced|max]
+uv run dualocr scan.pdf [more files] [-o OUTDIR]
 uv run dualocr --check        # what's installed and where
 ```
+
+`uv run dualocr --json page.png` prints the words of one image instead of
+writing a document, for use by other programs. It always runs locally (the AI
+tie-breaker can't be used with it) and saves nothing:
+
+```json
+{"width": 2480, "height": 2250, "notes": [],
+ "words": [{"text": "Harvest", "confidence": 0.98, "box": [193.0, 628.0, 363.0, 667.0], "box_measured": true}]}
+```
+
+`box` is left, top, right, bottom in pixels of the image as it's displayed.
+When `box_measured` is false, the box is an estimate.
 
 Several files given together become one document, in order. Supported: PDF,
 JPEG, PNG, TIFF, HEIC, WebP, BMP and GIF.
@@ -97,39 +109,20 @@ Set `DUALOCR_DATA` to use another data folder. Surya's model is in
    - Orientation is checked with Tesseract's detector. If that isn't sure,
      each of the four directions is test-read and the clearest one wins.
    - Pages with too little printed text, like handwriting, are left as scanned.
-   - Tilted pages are straightened, and highlighter backgrounds are removed
-     for reading.
-3. **Two engines:** Tesseract (best Hebrew and English models) gives every
-   word's box and confidence. Surya (a vision model running locally through
-   llama.cpp) gives paragraphs, headings, lists, pictures, reading order, and
-   per-letter alternatives.
-4. **Alignment:** both readings are lined up word by word. This handles words
-   one engine glued together and the other split, and the same word read in
-   two scripts ("מן" vs "in").
-5. **Zoom-in rescans:** doubtful words are cropped with their neighbors,
-   enlarged, cleaned up several ways and re-read by both engines.
-6. **Voting:** each candidate spelling gets evidence features. A small model
-   trained on answer-key pages scores them. The evidence comes from:
-   - both engines, the rescans, and Surya's own letter alternatives
-   - Hunspell dictionaries (Hebrew prefixes are handled) and word frequency
-   - the document's own vocabulary
-   - fixed rules learned from real scans (see `dualocr/rules.py`):
-     - ינ printed as ת, a ו swallowed by the letter before it, ח/ת and ד/ר
-       look-alikes
-     - Hebrew years start with ת
-     - punctuation on the wrong side of Hebrew words inside English lines
-     - mirrored parentheses
-     - pixel gaps decide "1.חוק" vs "1. חוק"
-     - a word that the engines and the zoom-in all read the same way is never
-       "corrected", even if it isn't in the dictionary. It is kept and marked
-       as a possible typo in the original.
-7. **Outputs:**
+   - Tilted pages are straightened.
+3. **Reading:** Surya, running locally through llama.cpp, gives the text,
+   paragraphs, headings, lists, pictures, reading order, how sure it is of each
+   word, and the other letters it considered.
+4. **Fixes:** fixed rules (see `dualocr/rules.py`): Hebrew years start with ת,
+   punctuation on the wrong side of Hebrew words inside English lines, and
+   mirrored parentheses.
+5. **Outputs:**
    - **DOCX:** right-to-left Hebrew paragraphs, English kept in the right
      order inside them, headings, lists, and pictures cropped from the page.
      The few words it's really unsure of are highlighted yellow.
    - **Also:** a `.txt`, and an HTML review report with every flagged word,
-     what each engine got wrong, and page and list numbering problems.
-8. **Review screen:** step through the flagged words next to the scan, pick or
+     and page and list numbering problems.
+6. **Review screen:** step through the flagged words next to the scan, pick or
    type the right reading, and save the Word file again.
 
 **Optional AI tie-breaker** (Settings): with a Claude or Gemini API key, only
@@ -139,52 +132,22 @@ Secret Service keyring on Linux). It's off unless you turn it on.
 
 ## Accuracy
 
-### Public benchmarks
-
-DualOCR compared with the two engines it combines, each used alone, on public
-datasets. Method, more datasets and how to rerun it:
-[bench/README.md](bench/README.md).
-
-| | Tesseract alone | Surya alone | DualOCR Fast | DualOCR Balanced (default) |
-|---|---|---|---|---|
-| Hebrew book pages, square script (34 pages, words right) | 66.0% | 73.8% | **76.2%** | 75.6% |
-| Hebrew book pages, Rashi script (13 pages) | 13.9% | 40.7% | **41.2%** | 40.1% |
-| Hebrew book pages with niqqud (10 pages) | 26.6% | **60.6%** | 60.1% | 53.3% |
-| English rendered pages (40 pages, Surya's own line score) | 89.7 | **97.5** | 97.0 | 96.9 |
-| Noisy scanned English forms (50, word F1) | 49.7 | **80.0** | 79.3 | 79.0 |
-| 1910s typed and handwritten letters (50, tests passed) | 15.9% | 31.7% | **32.5%** | 32.1% |
-
-On Hebrew print DualOCR is more accurate than either engine alone: on the book
-pages it beats Surya alone on 38 of 57 pages and loses on 8. On English,
-Surya alone is about as good.
-
-### The author's documents
-
 Measured on the author's own answer-key documents (not included in this
-repository): a 20-page Hebrew civics handout and a 7-page English handout with
-Hebrew words. The voting model was trained on Hebrew pages 1-10 and English
-scan pages 1, 2 and 4. Hebrew pages 11-20 were never used for training.
-"Exact" counts every word including its punctuation.
+repository). "Exact" counts every word including its punctuation.
 
 | | Tesseract alone | Surya alone | DualOCR |
 |---|---|---|---|
-| Hebrew, held-out pages 11-20 | 88.2% | 93.7% | **96.2%** exact · 97.4% ignoring punctuation · 99.2% of characters |
-| English (+ Hebrew words) | 97.4% | 98.1% | **98.3%** |
-| Generated mixed Hebrew/English pages (rotated, blurred, JPEG) | | | 97-100% per page |
-| Blurry phone scan of the English handout | | | 63-64% (rescans help a little) |
+| Hebrew handout, pages 1-10 | 88.8% | 93.1% | **95.4%** |
+| Hebrew handout, pages 11-20 | 88.2% | 93.7% | **94.6%** |
+| English handout with Hebrew words | 97.4% | 98.1% | 98.1% |
+| Blurry phone scan of the English handout | 35.3% | 64.1% | **64.9%** |
 
-- **Highlights:** by default only words the app is really unsure of are
-  highlighted. On the 20-page Hebrew handout that's 25 words, about 1 per page.
-  Settings → Review → "Sometimes" or "Often" highlights more words and catches
-  more errors (about 4% / 9% of words).
-- **Most remaining errors:** words both engines agree on but "correct" the
-  spelling of (e.g. printed לאומים read as לאומיים), real-word confusions
-  (המנון/המעון), and punctuation details.
-- **Quality presets:** zoomed-in re-reads gave no measurable gain on clean
-  scans and a small gain on the blurry one. Fast is as accurate on clean scans;
-  Balanced is the default for safety. On the public benchmarks above, though,
-  Balanced was never better than Fast, and on pages with niqqud it was clearly
-  worse (see [bench/README.md](bench/README.md)).
+Generated mixed Hebrew/English pages (rotated, blurred, JPEG): 97-100% per page.
+
+Earlier versions also voted between Tesseract and Surya. The public benchmarks
+in [bench/README.md](bench/README.md) measured that version: it was slightly
+better than Surya alone on Hebrew print and slightly worse on English, for
+noticeably more work per page.
 
 ## Troubleshooting
 
@@ -207,10 +170,12 @@ uv run pytest -m slow                   # real engines (needs eval/synth, see te
 ```
 
 `eval/` has the scripts that measured the author's-documents table above
-(`run_eval.py`, `train.py`, `flags.py`, `errs.py`). They expect your own scans
+(`run_eval.py`, `errs.py`). They expect your own scans
 in `eval/sources/` and answer keys in `eval/gold/`, which are not in the
-repository. `bench/` runs the public benchmarks (see
-[bench/README.md](bench/README.md)).
+repository. `bench/` holds the public benchmarks (see
+[bench/README.md](bench/README.md)). `bench/run_ocr.py`, `eval/train.py`,
+`eval/make_rescans.py` and `eval/flags.py` belong to the earlier two-engine
+version: check out commit `0a731a0` to run them.
 
 ## Licenses
 
@@ -227,8 +192,3 @@ downloads other projects' files, each under its own license:
 - [Tesseract](https://github.com/tesseract-ocr/tesseract) and
   [tessdata_best](https://github.com/tesseract-ocr/tessdata_best): Apache-2.0.
 - [llama.cpp](https://github.com/ggml-org/llama.cpp): MIT.
-- Hebrew dictionary from [Hspell](http://hspell.ivrix.org.il/) via
-  [LibreOffice dictionaries](https://github.com/LibreOffice/dictionaries):
-  AGPL-3.0. English dictionary: SCOWL, via the same repository.
-- Word frequency lists from
-  [FrequencyWords](https://github.com/hermitdave/FrequencyWords): CC-BY-SA-4.0.

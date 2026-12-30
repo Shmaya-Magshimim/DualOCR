@@ -7,7 +7,7 @@ running it again is quick (it just rebuilds the app).
 Steps:
   1. Tesseract (Homebrew on macOS, winget on Windows, the distro's package
      manager on Linux), plus the libraries the window needs on Linux
-  2. Tesseract's "best" Hebrew/English models and the spelling dictionaries
+  2. Tesseract's "best" Hebrew/English models (to turn pages upright)
   3. llama.cpp's server (a tested release, Metal / Vulkan / CPU build)
   4. Surya's model (about 1.4 GB, into the Hugging Face cache)
   5. Build the app with PyInstaller and install it with a shortcut
@@ -44,8 +44,6 @@ ARCH = "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "x64"
 # ---------------------------------------------------------------- pinned downloads
 # Each file is checked against its SHA-256, so a changed or broken download is caught.
 _TESS = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/e12c65a915945e4c28e237a9b52bc4a8f39a0cec"
-_DICT = "https://raw.githubusercontent.com/LibreOffice/dictionaries/c0865a85eb67dc377f2cf8e8fe2c4fa9e53f0dcb"
-_FREQ = "https://raw.githubusercontent.com/hermitdave/FrequencyWords/525f9b560de45753a5ea01069454e72e9aa541c6"
 DATA_FILES = [
     # (path under models/, url, sha256)
     ("tessdata/heb.traineddata", f"{_TESS}/heb.traineddata",
@@ -54,18 +52,6 @@ DATA_FILES = [
      "8280aed0782fe27257a68ea10fe7ef324ca0f8d85bd2fd145d1c2b560bcb66ba"),
     ("tessdata/osd.traineddata", f"{_TESS}/osd.traineddata",
      "9cf5d576fcc47564f11265841e5ca839001e7e6f38ff7f7aacf46d15a96b00ff"),
-    ("lexicons/he_IL.dic", f"{_DICT}/he_IL/he_IL.dic",
-     "5f5331f90ed775bd527f6fb7ad1ead9a1b7d8ce46ad640c2387d9d1dc91d3058"),
-    ("lexicons/he_IL.aff", f"{_DICT}/he_IL/he_IL.aff",
-     "6caf86b3a545be5614f135d33a48baa244a59aca43f051dda6173d5d9cbc7700"),
-    ("lexicons/en_US.dic", f"{_DICT}/en/en_US.dic",
-     "f0b1a234bd178bdd01875b2a392a9647f888b8fe879f79c52aae62c2759b3647"),
-    ("lexicons/en_US.aff", f"{_DICT}/en/en_US.aff",
-     "e746c882dd6f303c2c46e7452804b9201115a6942cfeb15f18f8edf774d2e24e"),
-    ("lexicons/he_full.txt", f"{_FREQ}/content/2018/he/he_full.txt",
-     "a69a3f390eb53183bf191c4eac18282592992aef9ff184c5dcf8919f5ea0f773"),
-    ("lexicons/en_50k.txt", f"{_FREQ}/content/2018/en/en_50k.txt",
-     "5351ff405b1126ef555791dd4d9798a48e3e9a501a9fc481a9da957752cfb458"),
 ]
 
 LLAMA_BUILD = "b12359"      # the llama.cpp release DualOCR is tested with
@@ -281,7 +267,7 @@ def system_packages(a) -> None:
 # ---------------------------------------------------------------- 2. models
 
 def data_files() -> None:
-    step("2/5  Tesseract models and dictionaries")
+    step("2/5  Tesseract models")
     for rel, url, digest in DATA_FILES:
         download(url, MODELS / rel, digest)
 

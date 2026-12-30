@@ -163,7 +163,7 @@ class ReviewWindow(QDialog):
             if w:
                 w.hide(); w.setParent(None); w.deleteLater()
         opts = []
-        for v in [s.text] + list((s.readings.get("_cands") or {}).keys()) + [s.surya, s.tess, s.readings.get("llm")]:
+        for v in [s.text] + list((s.readings.get("_cands") or {}).keys()) + [s.surya, s.readings.get("llm")]:
             if v and v not in opts:
                 opts.append(v)
         for v in opts[:6]:
@@ -173,13 +173,9 @@ class ReviewWindow(QDialog):
         self.edit.setText(s.text)
         why = []
         if s.status == "source_typo":
-            why.append("Both engines read this the same way, but it isn't in the dictionary: maybe a typo in the original.")
+            why.append("Maybe a typo in the original.")
         if s.surya is not None:
             why.append(f"Surya: {s.surya}")
-        if s.tess is not None:
-            why.append(f"Tesseract: {s.tess}")
-        if s.kinds:
-            why.append("; ".join(f"{e}: {k}" for e, k in s.kinds.items()))
         self.why.setText("\n".join(why))
 
     def apply(self, text):
